@@ -11,6 +11,7 @@ This repository contains five portfolio activities and the final documentation. 
 
 Every push and pull request runs against a live **PostgreSQL 16** service container in GitHub Actions (`.github/workflows/ci.yml`):
 - **Schema & invariants (Portfolio 1):** loads `schema.sql`, `seed.sql`, and `verify.sql` with `ON_ERROR_STOP=1`, then verifies all 13 database-level constraint rejections (`T1`–`T13`) and the valid control transaction (`T14`) in `constraint-tests.sql`.
+- **Scale & schema evolution (Portfolio 2):** executes deterministic data generation (`generate-data.sql`), index creation (`indexes.sql`), and controlled denormalization/materialized views (`redesign.sql`).
 - **Concurrency & isolation harness (Portfolio 3):** loads transactional routines (`00-setup.sql`, `01-commit.sql`, `02-rollback.sql`) and executes all 18 deterministic two-session `psycopg` scenarios (`run_scenarios.py`) covering dirty/non-repeatable/phantom reads, lost updates, write skew, deadlocks, lock ordering, and optimistic concurrency.
 - **Static checks:** compiles all Python scripts (`py_compile`) and syntax-checks the distributed cluster orchestrator (`bash -n portfolio-5-distributed-cloud/scripts/cluster.sh`).
 

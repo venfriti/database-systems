@@ -84,9 +84,18 @@ jobs:
           test "$err_count" -eq 13
           grep -q 'ROLLBACK' /tmp/constraint-out.txt
 
+      - name: Portfolio 2 — Generate deterministic dataset, build indexes, and apply schema redesign
+        run: |
+          psql -v ON_ERROR_STOP=1 -f portfolio-2-query-optimisation/data-generator/generate-data.sql
+          psql -v ON_ERROR_STOP=1 -f portfolio-2-query-optimisation/sql/indexes.sql
+          psql -v ON_ERROR_STOP=1 -f portfolio-2-query-optimisation/sql/redesign.sql
+
       - name: Portfolio 3 — Load transactional routines & run 18 two-session concurrency scenarios
         run: |
           psql -v ON_ERROR_STOP=1 -f portfolio-3-transactions-concurrency/sql/00-setup.sql
           psql -v ON_ERROR_STOP=1 -f portfolio-3-transactions-concurrency/sql/01-commit.sql
-          psql -v ON_ERROR_STOP=1 -f portfolio-3-transactions-concurrency/sql/02-rollback.sql
+          # 02-rollback.sql intentionally triggers errors in Parts B and C to demonstrate automatic rollback and SAVEPOINT
+          psql -f portfolio-3-transactions-concurrency/sql/02-rollback.sql > /tmp/rollback-out.txt 2>&1
+          cat /tmp/rollback-out.txt
+          grep -q '=== PART D:' /tmp/rollback-out.txt
           python3 portfolio-3-transactions-concurrency/run_scenarios.py
