@@ -15,6 +15,14 @@ Every push and pull request runs against a live **PostgreSQL 16** service contai
 - **Concurrency & isolation harness (Portfolio 3):** loads transactional routines (`00-setup.sql`, `01-commit.sql`, `02-rollback.sql`) and executes all 18 deterministic two-session `psycopg` scenarios (`run_scenarios.py`) covering dirty/non-repeatable/phantom reads, lost updates, write skew, deadlocks, lock ordering, and optimistic concurrency.
 - **Static checks:** compiles all Python scripts (`py_compile`) and syntax-checks the distributed cluster orchestrator (`bash -n portfolio-5-distributed-cloud/scripts/cluster.sh`).
 
+## Selected Merged PRs
+
+**PR:** [`venfriti/database-systems-miva#1`](https://github.com/venfriti/database-systems-miva/pull/1) — Add live PostgreSQL 16 CI verifying schema evolution, DB constraint rejections, and 18 two-session concurrency scenarios
+- **Root Cause:** Portfolio 1–3 SQL DDL, constraint tests, and the 18-scenario `psycopg` concurrency runner had no automated verification, and initial CI exposed a real cross-stage schema dependency (`portfolio-3/sql/00-setup.sql` requires `invoice.amount_paid` introduced by `portfolio-2/sql/redesign.sql`).
+- **Integration Point:** Added `.github/workflows/ci.yml` backed by a live `postgres:16` service container executing Portfolio 1 -> Portfolio 2 -> Portfolio 3 in sequence, enforcing `ON_ERROR_STOP=1` on setup/seed/verify while asserting exact negative-test rejection counts (`13/13` `ERROR:` matches + `T14` control `ROLLBACK`) on `constraint-tests.sql`.
+- **Blast Radius:** Zero mutations to existing SQL scripts, Python harnesses, or archived evidence artifacts; runs strictly against an ephemeral PostgreSQL 16 container with `contents: read` scope.
+- **Verification:** Passes end-to-end in GitHub Actions against PostgreSQL 16 (3NF schema + 100k-order deterministic dataset + 13/13 constraint rejections + all 18 two-session isolation/locking scenarios), enforced via `main` branch protection.
+
 ## Case Study
 
 **StitchLine Uniforms & Embroidery** makes school uniforms, embroidered badges and sportswear in bulk for schools, and custom Ankara garments for individual customers. The database replaces paper order sheets and supports an internal order-management app.
