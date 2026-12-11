@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: PostgreSQL 16 Schema, Constraints & Concurrency Harness
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: stitchline
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d stitchline"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: stitchline
+      PGUSER: postgres
+      PGPASSWORD: postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-psycopg-3.12
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Install psycopg and ensure psql client
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "psycopg[binary]"
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y postgresql-client
+          fi
+
+      - name: Static syntax check (Python & Shell)
+        run: |
+          find . -type f -name '*.py' -print0 | xargs -0 python3 -m py_compile
+          bash -n portfolio-5-distributed-cloud/scripts/cluster.sh
+
+      - name: Portfolio 1 — Load schema, seed data, and run verification queries
+        run: |
+          psql -v ON_ERROR_STOP=1 -f portfolio-1-database-design/sql/schema.sql
+          psql -v ON_ERROR_STOP=1 -f portfolio-1-database-design/sql/seed.sql
+          psql -v ON_ERROR_STOP=1 -f portfolio-1-database-design/sql/verify.sql
+
+      - name: Portfolio 1 — Verify all 13 database constraint rejections (T1–T13) & control (T14)
+        run: |
+          set +e
+          psql -f portfolio-1-database-design/sql/constraint-tests.sql > /tmp/constraint-out.txt 2>&1
+          set -e
+          cat /tmp/constraint-out.txt
+          err_count=$(grep -c '^psql:.*ERROR:' /tmp/constraint-out.txt)
+          echo "Detected constraint rejections: $err_count (expected 13)"
+          test "$err_count" -eq 13
+          grep -q 'ROLLBACK' /tmp/constraint-out.txt
+
+      - name: Portfolio 3 — Load transactional routines & run 18 two-session concurrency scenarios
+        run: |
+          psql -v ON_ERROR_STOP=1 -f portfolio-3-transactions-concurrency/sql/00-setup.sql
+          psql -v ON_ERROR_STOP=1 -f portfolio-3-transactions-concurrency/sql/01-commit.sql
+          psql -v ON_ERROR_STOP=1 -f portfolio-3-transactions-concurrency/sql/02-rollback.sql
+          python3 portfolio-3-transactions-concurrency/run_scenarios.py
